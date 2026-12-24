@@ -1,0 +1,113 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  # run the build matrix by hand to test it before the first tag
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            asset: linux-x86_64
+          - target: aarch64-unknown-linux-musl
+            asset: linux-aarch64
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      # static musl binaries: no glibc version to match on the target machine
+      - uses: houseabsolute/actions-rust-cross@85826e468eac832e251ac58f6191ba784db237c8 # v1
+        with:
+          command: build
+          target: ${{ matrix.target }}
+          args: --locked --release
+          strip: true
+      - name: package
+        run: |
+          cp "target/${{ matrix.target }}/release/freepi-bridge" freepi-bridge
+          tar -czf "freepi-bridge-${{ matrix.asset }}.tar.gz" freepi-bridge
+          sha256sum "freepi-bridge-${{ matrix.asset }}.tar.gz" > "freepi-bridge-${{ matrix.asset }}.tar.gz.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: freepi-bridge-${{ matrix.asset }}
+          path: |
+            freepi-bridge-${{ matrix.asset }}.tar.gz
+            freepi-bridge-${{ matrix.asset }}.tar.gz.sha256
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macos-13 was retired (Dec 2025) and macos-14 is deprecated;
+          # macos-15-intel is the current x86_64 image
+          - os: macos-15
+            target: aarch64-apple-darwin
+            asset: macos-aarch64
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            asset: macos-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - name: package
+        run: |
+          tar -czf "freepi-bridge-${{ matrix.asset }}.tar.gz" \
+            -C "target/${{ matrix.target }}/release" freepi-bridge
+          shasum -a 256 "freepi-bridge-${{ matrix.asset }}.tar.gz" > "freepi-bridge-${{ matrix.asset }}.tar.gz.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: freepi-bridge-${{ matrix.asset }}
+          path: |
+            freepi-bridge-${{ matrix.asset }}.tar.gz
+            freepi-bridge-${{ matrix.asset }}.tar.gz.sha256
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo build --locked --release
+      - name: package
+        shell: pwsh
+        run: |
+          Compress-Archive -Path target/release/freepi-bridge.exe `
+            -DestinationPath freepi-bridge-windows-x86_64.zip -Force
+          $hash = (Get-FileHash -Algorithm SHA256 freepi-bridge-windows-x86_64.zip).Hash.ToLower()
+          "$hash  freepi-bridge-windows-x86_64.zip" |
+            Out-File -Encoding ascii -NoNewline freepi-bridge-windows-x86_64.zip.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: freepi-bridge-windows-x86_64
+          path: |
+            freepi-bridge-windows-x86_64.zip
+            freepi-bridge-windows-x86_64.zip.sha256
+
+  publish:
+    needs: [linux, macos, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        with:
+          files: dist/*
+          generate_release_notes: true

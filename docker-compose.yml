@@ -1,0 +1,30 @@
+services:
+  freepi-bridge:
+    build: .
+    container_name: freepi-bridge
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-8787}:7860"
+    volumes:
+      - ./data:/home/bridge/.freepi-bridge
+    environment:
+      - FREEPI_TOKEN=${FREEPI_TOKEN:-}
+      - FREEPI_TOKENS_FILE=/home/bridge/.freepi-bridge/tokens.json
+      - BRIDGE_API_KEY=${BRIDGE_API_KEY:-}
+      - FREEPI_BASE_URL=${FREEPI_BASE_URL:-https://api.freepi.ai}
+      - FREEPI_AUTO_AD=${FREEPI_AUTO_AD:-1}
+      - FREEPI_BRIDGE_INSECURE=${FREEPI_BRIDGE_INSECURE:-0}
+      - FREEPI_AD_REFRESH_SECS=${FREEPI_AD_REFRESH_SECS:-600}
+      - FREEPI_AUTO_UPDATE=${FREEPI_AUTO_UPDATE:-off}
+      - TOKIO_WORKER_THREADS=${TOKIO_WORKER_THREADS:-2}
+      - TZ=${TZ:-}
+    mem_limit: ${FREEPI_MEMORY_LIMIT:-256m}
+    cpus: ${FREEPI_CPUS:-1.0}
+    pids_limit: 64
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

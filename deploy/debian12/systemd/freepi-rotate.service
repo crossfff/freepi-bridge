@@ -1,0 +1,17 @@
+[Unit]
+Description=FreePi JWT failover check
+Documentation=https://github.com/crossfff/freepi-bridge
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/freepi-bridge
+Environment=FREEPI_ROTATE_HOT_RELOAD=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /opt/freepi-bridge/rotate_freepi.py
+TimeoutStartSec=15min
+Nice=10
+MemoryMax=64M
+CPUQuota=20%
+IOSchedulingClass=idle

@@ -129,7 +129,7 @@ After the turn the CLI calls `GET /me` again to refresh usage (call 009).
 | `User-Agent: pi (...)` | SDK format missing (reqwest default) | matched per OS/arch/kernel |
 | x-stainless-* SDK headers | none | arch/lang/os/package version/retry/runtime/timeout all sent |
 | `accept: application/json`, `x-ad-context:none`, `x-freepi-tool-errors:v1:` | missing | sent on every completion and retry |
-| Rendered-ad token | discarded | stored after ad impression; attached as `x-freepi-ad-token` to next completion, then consumed |
+| Rendered-ad token | discarded | stored after ad impression; consumed by the next completion, or immediately injected into the same request's explicit `403 ads_required` retry with SDK retry count 1 |
 | Turn id ad → inference | independent random UUIDs | launch-ad `x-turn-id` reused by next completion |
 | Ad grant endpoint | already used `GET /ads/next?slot=banner`, but incomplete headers and os/arch Rust names | same required `slot=banner`, plus layout/context/timezone/locale, Node names (`linux`,`x64`) |
 | Ad pixel + impression | already implemented | retained; token now feeds inference |

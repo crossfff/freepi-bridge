@@ -107,7 +107,7 @@ Rust bridge 已按此实现：
 1. `User-Agent` 按官方 SDK 形状生成 `pi (<平台> <内核release>; <架构>)`，Linux x86_64 为 `pi (linux 6.x; x64)`。
 2. 版本发现发送官方 `x-freepi-cost-exp:1`；取回 live `latest`，固定回退更新为 `0.6.45`。
 3. 每条 completion（首次、403/409/502 重试、426 重试）发送完整官方头。`x-stainless-retry-count` 首次0、426重发1；SDK runtime版本默认 `v24.16.0`，可用 `FREEPI_OFFICIAL_RUNTIME_VERSION` 调整。
-4. 广告请求保留官方必需的 `GET /ads/next?slot=banner`，补全 layout/context/locale/os/arch。成功 impression 后保存 click token；下一次 completion 消费它并发送 `x-freepi-ad-token`，launch ad 的 turn id 被下一次 completion 复用，之后清掉 token。
+4. 广告请求保留官方必需的 `GET /ads/next?slot=banner`，补全 layout/context/locale/os/arch。成功 impression 后保存 click token；下一次 completion 消费它并发送 `x-freepi-ad-token`。若某条请求显式收到 `403 ads_required`，bridge 会强制现场重新上报一次广告，把**新鲜 click token 立即注入该请求的同轮重试**，`x-stainless-retry-count` 置1并保持同一 turn id；旧 token 仅在现场广告失败时兜底。launch ad 的 turn id 被下一次 completion 复用，之后清掉 token。
 5. 官方 38 个本地工具和 harness prompt 属于官方 CLI 进程，不能注入任意下游会话；bridge 保留下游 OpenAI body 语义，只模拟上游传输与字段。直接用普通消息 + 正确头已实测返回真实 completion，说明大段 harness 不是签名门槛。
 6. 收到含 `upgrade_required` 的 426：清掉版本缓存重读；版本变化或与内置 `0.6.45` 不同则用新版本重发一次；第二次仍失败才透传错误。
 

@@ -91,7 +91,7 @@ curl -fsS "http://127.0.0.1:${PORT}/v1/chat/completions" \
   - `x-stainless-arch/lang/os/package-version/retry-count/runtime/runtime-version/timeout`
   - `x-ad-context: none`、`x-freepi-tool-errors: v1:`
   - 渲染广告后的 `x-freepi-ad-token`
-- 广告：`GET /ads/next?slot=banner` 使用 layout=2、context、trigger、os/arch、locale/timezone；缺少 `slot` 上游会返回 `400 invalid slot`。成功 `POST /ads/impression` 后把 click token 附到下一条 completion，并让 launch ad 与下一条 completion 复用同一 turn id。
+- 广告：`GET /ads/next?slot=banner` 使用 layout=2、context、trigger、os/arch、locale/timezone；缺少 `slot` 上游会返回 `400 invalid slot`。成功 `POST /ads/impression` 后把 click token 附到下一条 completion，并让 launch ad 与下一条 completion 复用同一 turn id。若当前请求直接收到 `403 ads_required`，则现场重新上报广告，把新鲜 click token 立即放进同一请求的重试头，SDK retry count 置1、turn id 不变。
 - 426 自愈：收到 `upgrade_required` 后失效版本缓存、重读 `/client-version`，用刷新版本或内置官方版本重发一次，`x-stainless-retry-count` 从 0 变 1；第二次才可能返回错误。
 - 响应透传：SSE 的 admission 注释、reasoning/content delta、stop、usage-only 块和 `[DONE]` 完整保留；非流式 OpenAI body 也可用。
 

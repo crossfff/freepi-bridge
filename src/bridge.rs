@@ -540,6 +540,24 @@ impl State {
         reported
     }
 
+    /// An explicit `403 ads_required` means any previously consumed ad token was
+    /// insufficient. Force one fresh grant and return its rendered-ad token so
+    /// the retry of *this* request can carry it immediately.
+    async fn report_ad_for_retry(
+        &self,
+        token: &str,
+        session: &str,
+        trigger: &str,
+        context: Option<&str>,
+    ) -> Option<String> {
+        if self.report_ad(token, session, trigger, context).await {
+            *self.ad.lock().await = Some(Instant::now());
+            self.ad_token.lock().await.take()
+        } else {
+            None
+        }
+    }
+
     async fn reset_session(&self, token: &str) -> bool {
         self.http
             .post(format!("{}/session/reset", self.cfg.base_url))
@@ -884,16 +902,28 @@ async fn handle_chat_completions(
             return Ok(buffered_response(status, &headers, bytes));
         }
         let context = ad_context(&body);
-        state
-            .report_ad_throttled(
+        let fresh_ad_token = state
+            .report_ad_for_retry(
                 &token,
                 &session,
-                Duration::from_secs(10),
                 "user_message",
                 context.as_deref(),
             )
             .await;
-        upstream = send_timed(send(&body), UPSTREAM_HEADER_TIMEOUT).await?;
+        let retry_ad_token = fresh_ad_token.or_else(|| ad_token.clone());
+        let retry = state
+            .official_chat_request(
+                &token,
+                content_type.as_str(),
+                version.as_str(),
+                session.as_str(),
+                turn_id.as_str(),
+                retry_ad_token.as_deref(),
+                "1",
+            )
+            .body(body.clone())
+            .send();
+        upstream = send_timed(retry, UPSTREAM_HEADER_TIMEOUT).await?;
     }
 
     if matches!(
@@ -1889,6 +1919,23 @@ mod tests {
             2,
             "gated completion is retried once"
         );
+        let turns: Vec<String> = captured
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(path, _, _, _, _)| path == "/v1/chat/completions")
+            .map(|(_, _, _, _, turn)| turn.clone())
+            .collect();
+        assert_eq!(turns.len(), 2);
+        assert_eq!(turns[0], turns[1], "the ads_required retry stays in the same turn");
+        drop(ad_headers);
+        let headers = captured.chat_headers.lock().unwrap();
+        assert_eq!(headers.len(), 2);
+        assert_eq!(header_value(&headers[0], "x-freepi-ad-token"), None);
+        assert_eq!(header_value(&headers[0], "x-stainless-retry-count"), Some("0"));
+        assert_eq!(header_value(&headers[1], "x-freepi-ad-token"), Some("tok-1"));
+        assert_eq!(header_value(&headers[1], "x-stainless-retry-count"), Some("1"));
     }
 
     #[tokio::test]

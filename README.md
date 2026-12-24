@@ -10,6 +10,8 @@
 
 目标机：Debian 12 bookworm（amd64 / arm64），systemd。Rust 编译在 Docker 多阶段构建内完成，宿主机只需要 Git、Python 3.11+、Docker Engine 与 Compose v2。
 
+安装器同时支持 Compose v2 插件（`docker compose`）和独立的 v2 二进制（`docker-compose`，例如 `/usr/local/bin/docker-compose`）；只有 v1 会被拒绝。`/opt/freepi-bridge` 原地升级也受支持，代码更新不会覆盖运行时配置。
+
 ```bash
 sudo apt-get update && sudo apt-get install -y git
 sudo git clone https://github.com/crossfff/freepi-bridge.git /opt/freepi-bridge

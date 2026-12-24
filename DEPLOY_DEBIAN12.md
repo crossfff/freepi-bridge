@@ -26,7 +26,7 @@ sudo bash deploy/debian12/install-docker.sh
 
 ### 首次安装会发生什么
 
-1. 校验 root、Python ≥3.11、Docker daemon、Compose v2、systemd。
+1. 校验 root、Python ≥3.11、Docker daemon、Compose v2、systemd。Compose 优先使用插件 `docker compose`；若不存在则接受独立的 `docker-compose` v2+（会拒绝 v1）。后续构建、`ps` 使用同一探测结果。
 2. 从当前 checkout 初始化 `/opt/freepi-bridge`（若已直接 clone 到该路径则原地使用）。
 3. 执行 `deploy/debian12/bootstrap_runtime.py`：
    - 没有 `.env` 时从 `.env.example` 创建，默认 `PORT=8787`；
@@ -201,7 +201,7 @@ sudo tar -C /opt -czf /var/backups/freepi/freepi-bridge-$(date +%Y%m%d-%H%M%S).t
 |---|---|---|
 | `no FreePi JWT configured` | 非交互运行且没给 token 源 | 交互重跑，或传 `FREEPI_TOKEN_FILE` / `FREEPI_TOKENS_FILE` |
 | `FREEPI_TOKEN differs from active token...` | 同时给出互相矛盾的 token 与池 | 只保留一种来源；已有文件优先保留 |
-| `Docker Compose not found` | 未装 Compose v2 插件或 `FREEPI_COMPOSE_CMD` 错 | `docker compose version`；必要时运行 `install-docker.sh` |
+| `Docker Compose not found` / v2 required | 既无 `docker compose` 插件，也无独立 `docker-compose` v2+；或 `FREEPI_COMPOSE_CMD` 错 | `docker compose version` 或 `docker-compose version`（须 2.x）；必要时运行 `install-docker.sh` |
 | `Docker Compose exited 1: ...` | daemon/配置/拉镜像/端口错误；已自动回滚 | 看脱敏后的日志；手工 `docker compose config -q`、`docker compose up -d --build`、`docker compose logs` |
 | `did not become healthy ...` | Compose 成功但容器未在 timeout 内就绪；已还原旧 env 并尝试恢复旧容器 | `docker compose ps/logs`；确认 `data/` 属主 1001、端口占用、镜像成功构建 |
 | `全部 JWT 不可用` | 所有池成员 invalid 或可支配 USD ≤0 | 不要盲目换 token；逐账号查官方 CLI `/usage` 或 `/me/stats`，真耗尽/401/403 才补新 JWT |

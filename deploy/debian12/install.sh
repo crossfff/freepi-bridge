@@ -24,9 +24,15 @@ fi
 command -v python3 >/dev/null || die "python3 is required"
 python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' \
   || die "Python 3.11+ is required (Debian 12 ships 3.11)"
-command -v docker >/dev/null || die "Docker is required; install docker-ce and docker-compose-plugin first"
-docker compose version >/dev/null 2>&1 \
-  || die "Docker Compose v2 plugin is required (package docker-compose-plugin)"
+command -v docker >/dev/null || die "Docker Engine is required"
+if docker compose version >/dev/null 2>&1; then
+  COMPOSE=(docker compose)
+elif command -v docker-compose >/dev/null 2>&1 \
+  && docker-compose version 2>/dev/null | grep -Eq '(^|[^0-9])v?2\.'; then
+  COMPOSE=(docker-compose)
+else
+  die "Docker Compose v2 is required (docker compose plugin or standalone docker-compose v2+)"
+fi
 docker info >/dev/null 2>&1 || die "Docker daemon is not reachable (systemctl enable --now docker)"
 command -v systemctl >/dev/null || die "systemd is required (systemctl not found)"
 [[ -f "$SOURCE_DIR/deploy/debian12/bootstrap_runtime.py" ]] || die "bootstrap_runtime.py is missing from the checkout"
@@ -48,7 +54,9 @@ elif [[ "$(realpath -- "$SOURCE_DIR")" != "$(realpath -- "$APP_DIR")" ]]; then
   cp -a "$SOURCE_DIR/tests/." "$APP_DIR/tests/"
   cp -a "$SOURCE_DIR/deploy/." "$APP_DIR/deploy/"
 fi
-install -m 0755 "$APP_DIR/rotate_freepi.py" "$APP_DIR/rotate_freepi.py"
+# Fresh installs copy the file above; in-place installs may have source == target.
+# chmod is idempotent and avoids GNU install failing with "are the same file".
+chmod 0755 "$APP_DIR/rotate_freepi.py"
 
 say "2/7 initializing runtime secrets (.env + tokens.json); existing files are preserved"
 python3 "$APP_DIR/deploy/debian12/bootstrap_runtime.py" --root "$APP_DIR"
@@ -77,7 +85,7 @@ if [[ -f "$APP_DIR/tests/test_rotate_freepi.py" ]]; then
 fi
 
 say "5/7 building and starting the bridge with Docker Compose v2"
-(cd "$APP_DIR" && docker compose up -d --build)
+(cd "$APP_DIR" && "${COMPOSE[@]}" up -d --build)
 
 PORT="$(sed -n 's/^PORT=//p' "$APP_DIR/.env" | tail -n 1)"
 PORT="${PORT:-8787}"
@@ -98,8 +106,8 @@ PY
   fi
   sleep 2
 done
-(cd "$APP_DIR" && docker compose ps)
-[[ "$healthy" -eq 1 ]] || die "bridge did not become healthy; inspect: docker compose -f $APP_DIR/docker-compose.yml logs --tail 100"
+(cd "$APP_DIR" && "${COMPOSE[@]}" ps)
+[[ "$healthy" -eq 1 ]] || die "bridge did not become healthy; inspect: cd $APP_DIR && ${COMPOSE[*]} logs --tail 100"
 
 say "7/7 installing systemd timer"
 install -m 0644 "$APP_DIR/deploy/debian12/systemd/freepi-rotate.service" "$UNIT_DIR/freepi-rotate.service"
@@ -109,6 +117,7 @@ systemctl enable --now freepi-rotate.timer
 
 say "installation complete"
 say "bridge: http://127.0.0.1:${PORT}/v1"
+say "compose: ${COMPOSE[*]}"
 say "client API key: stored as BRIDGE_API_KEY in $APP_DIR/.env (mode 0600; not printed)"
 say "timer:  systemctl list-timers freepi-rotate.timer --all"
 say "check:  sudo python3 $APP_DIR/rotate_freepi.py --dry-run"
